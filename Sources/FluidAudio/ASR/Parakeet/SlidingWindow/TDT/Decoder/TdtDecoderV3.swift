@@ -111,6 +111,7 @@ internal struct TdtDecoderV3: Sendable {
         isLastChunk: Bool = false,
         globalFrameOffset: Int = 0,
         language: Language? = nil,
+        decisionBias: TdtDecisionBiasFactory? = nil,
         vocabulary: [Int: String]? = nil,
         punctuationTokenIds: Set<Int>? = nil,
         emitTokensAfterGlobalFrame: Int? = nil,
@@ -127,7 +128,9 @@ internal struct TdtDecoderV3: Sendable {
         // Script-filtering consumes top-K; skip the extraction when the caller
         // didn't provide a language (default path), so v3 joint runs don't pay
         // for K-length array allocations they'll never use.
-        let needsTopK = language != nil
+        // A decision bias reads it too, in any language.
+        let needsTopK = language != nil || decisionBias != nil
+        let bias = decisionBias?()
 
         // Build a stride-aware view so we can access encoder frames without extra copies
         let encoderFrames = try EncoderFrameView(
@@ -298,6 +301,10 @@ internal struct TdtDecoderV3: Sendable {
                     label: &label, score: &score,
                     topKIds: ids, topKLogits: logits, vocabulary: vocab, blankId: blankId)
             }
+            (label, score) = Self.applyDecisionBias(
+                label: label, score: score, tokenProbability: decision.probability,
+                topKIds: decision.topKIds, topKLogits: decision.topKLogits, bias: bias, blankId: blankId,
+                language: language, vocabulary: vocabulary)
 
             // Map duration bin to actual frame count
             // durationBins typically = [0,1,2,3,4] meaning skip 0-4 frames
@@ -386,6 +393,10 @@ internal struct TdtDecoderV3: Sendable {
                         label: &label, score: &score,
                         topKIds: ids, topKLogits: logits, vocabulary: vocab, blankId: blankId)
                 }
+                (label, score) = Self.applyDecisionBias(
+                    label: label, score: score, tokenProbability: innerDecision.probability,
+                    topKIds: innerDecision.topKIds, topKLogits: innerDecision.topKLogits, bias: bias, blankId: blankId,
+                    language: language, vocabulary: vocabulary)
 
                 duration = try TdtDurationMapping.mapDurationBin(
                     innerDecision.durationBin, durationBins: config.tdtConfig.durationBins)
@@ -430,6 +441,7 @@ internal struct TdtDecoderV3: Sendable {
                     hypothesis.suppressedTimestamps.append(emissionTimestamp)
                 }
                 hypothesis.lastToken = label  // Remember for next iteration
+                bias?.didEmit(label)  // Suppressed tokens too: the bias follows the decoder state
 
                 // CRITICAL: Update decoder LSTM with the new token
                 // This updates the language model context for better predictions
@@ -672,6 +684,39 @@ internal struct TdtDecoderV3: Sendable {
         var sumExp: Float = 0
         for l in topKLogits { sumExp += expf(l - maxLogit) }
         score = sumExp > 0 ? expf(bestLogit - maxLogit) / sumExp : 0
+    }
+
+    /// One joint decision through the caller's `TdtDecisionBias`.
+    static func applyDecisionBias(
+        label: Int,
+        score: Float,
+        tokenProbability: Float,
+        topKIds: [Int]?,
+        topKLogits: [Float]?,
+        bias: (any TdtDecisionBias)?,
+        blankId: Int,
+        language: Language? = nil,
+        vocabulary: [Int: String]? = nil
+    ) -> (label: Int, score: Float) {
+        // Never on blank: a token there would inherit the blank step's duration.
+        guard let bias, label != blankId, let topKIds, let topKLogits, !topKIds.isEmpty else { return (label, score) }
+        let chosen = bias.adjust(label: label, topKIds: topKIds, topKLogits: topKLogits, blankId: blankId)
+        guard chosen != label, chosen != blankId,
+            let index = topKIds.firstIndex(of: chosen), index < topKLogits.count,
+            let maxLogit = topKLogits.max(), maxLogit.isFinite, topKLogits[index].isFinite
+        else { return (label, score) }
+
+        if let language, let vocabulary {
+            guard let text = vocabulary[chosen], TokenLanguageFilter.matches(text, script: language.script)
+            else { return (label, score) }
+        }
+        if englishBlocklistApplies(to: language), englishBlocklistIds.contains(chosen) {
+            return (label, score)
+        }
+        // Full-vocabulary probability: exp(z_i − z_max) · p_argmax. The language
+        // filter's score is a top-K softmax, so it can't stand in for p_argmax.
+        let probability = expf(topKLogits[index] - maxLogit) * tokenProbability
+        return (chosen, TdtDurationMapping.clampProbability(probability))
     }
 
     /// Replace `label`/`score` with the best right-language top-K candidate

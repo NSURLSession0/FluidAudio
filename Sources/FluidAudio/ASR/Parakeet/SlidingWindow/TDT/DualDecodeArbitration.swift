@@ -50,7 +50,8 @@ extension ChunkProcessor {
         modelVersion: AsrModelVersion?,
         startTime: Date,
         progressHandler: ((Double) async -> Void)?,
-        language: Language?
+        language: Language?,
+        decisionBias: TdtDecisionBiasFactory?
     ) async throws -> ASRResult {
         let config = DualDecodeArbitrationConfig()
         let logger = AppLogger(category: "ChunkProcessor")
@@ -115,7 +116,8 @@ extension ChunkProcessor {
             using: worker,
             decoderLayers: decoderLayers,
             maxModelSamples: maxModelSamples,
-            language: language
+            language: language,
+            decisionBias: decisionBias
         )
         chunkOutputs.append(chunk0Tokens)
         await reportProgress(through: 0)
@@ -145,7 +147,8 @@ extension ChunkProcessor {
                     using: worker,
                     decoderLayers: decoderLayers,
                     maxModelSamples: maxModelSamples,
-                    language: language
+                    language: language,
+                    decisionBias: decisionBias
                 )
                 pathAProbeOutputs.append(pathATokens)
                 for token in pathATokens { pathAConfSum += token.confidence }
@@ -170,7 +173,8 @@ extension ChunkProcessor {
                             using: worker,
                             decoderLayers: decoderLayers,
                             maxModelSamples: maxModelSamples,
-                            language: language
+                            language: language,
+                            decisionBias: decisionBias
                         )
                         pathBProbeOutputs.append(pathBTokens)
                         for token in pathBTokens { pathBConfSum += token.confidence }
@@ -198,7 +202,8 @@ extension ChunkProcessor {
                             using: worker,
                             decoderLayers: decoderLayers,
                             maxModelSamples: maxModelSamples,
-                            language: language
+                            language: language,
+                            decisionBias: decisionBias
                         )
                         pathCProbeOutputs.append(pathCTokens)
                         for token in pathCTokens { pathCConfSum += token.confidence }
@@ -301,7 +306,8 @@ extension ChunkProcessor {
                     using: worker,
                     decoderLayers: decoderLayers,
                     maxModelSamples: maxModelSamples,
-                    language: language
+                    language: language,
+                    decisionBias: decisionBias
                 )
                 chunkOutputs.append(tokens)
                 await reportProgress(through: chunkIndex)
@@ -365,7 +371,8 @@ extension ChunkProcessor {
         using manager: AsrManager,
         decoderLayers: Int,
         maxModelSamples: Int,
-        language: Language?
+        language: Language?,
+        decisionBias: TdtDecisionBiasFactory?
     ) async throws -> [TokenWindow] {
         // A short final chunk fills its window backwards with real audio
         // instead of zero padding (issue #747); no-op for non-final chunks.
@@ -414,6 +421,7 @@ extension ChunkProcessor {
                 decoderState: &decoderState,
                 maxModelSamples: maxModelSamples,
                 language: language,
+                decisionBias: decisionBias,
                 emitTokensAfterFrame: emitTokensAfterFrame,
                 initialTimeIndexOverride: emitTokensAfterFrame == nil ? nil : 0
             )

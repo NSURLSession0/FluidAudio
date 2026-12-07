@@ -95,6 +95,7 @@ extension AsrManager {
         isLastChunk: Bool = false,
         globalFrameOffset: Int = 0,
         language: Language? = nil,
+        decisionBias: TdtDecisionBiasFactory? = nil,
         emitTokensAfterGlobalFrame: Int? = nil,
         initialTimeIndexOverride: Int? = nil
     ) async throws -> (hypothesis: TdtHypothesis, encoderSequenceLength: Int) {
@@ -112,7 +113,7 @@ extension AsrManager {
             paddedAudio, originalLength: originalLength, actualAudioFrames: actualAudioFrames,
             lengthPolicy: [], decoderState: &decoderState,
             contextFrameAdjustment: contextFrameAdjustment, isLastChunk: isLastChunk,
-            globalFrameOffset: globalFrameOffset, language: language,
+            globalFrameOffset: globalFrameOffset, language: language, decisionBias: decisionBias,
             emitTokensAfterGlobalFrame: emitTokensAfterGlobalFrame,
             initialTimeIndexOverride: initialTimeIndexOverride)
         guard Self.isWholeWindowBlank(result.hypothesis), let entryState else { return result }
@@ -123,7 +124,7 @@ extension AsrManager {
                 paddedAudio, originalLength: originalLength, actualAudioFrames: actualAudioFrames,
                 lengthPolicy: policy, decoderState: &retryState,
                 contextFrameAdjustment: contextFrameAdjustment, isLastChunk: isLastChunk,
-                globalFrameOffset: globalFrameOffset, language: language,
+                globalFrameOffset: globalFrameOffset, language: language, decisionBias: decisionBias,
                 emitTokensAfterGlobalFrame: emitTokensAfterGlobalFrame,
                 initialTimeIndexOverride: initialTimeIndexOverride)
             guard Self.recoveryIsCredible(retry.hypothesis) else { continue }
@@ -146,6 +147,7 @@ extension AsrManager {
         isLastChunk: Bool,
         globalFrameOffset: Int,
         language: Language?,
+        decisionBias: TdtDecisionBiasFactory?,
         emitTokensAfterGlobalFrame: Int?,
         initialTimeIndexOverride: Int?
     ) async throws -> (hypothesis: TdtHypothesis, encoderSequenceLength: Int) {
@@ -216,6 +218,7 @@ extension AsrManager {
                 isLastChunk: isLastChunk,
                 globalFrameOffset: globalFrameOffset,
                 language: language,
+                decisionBias: decisionBias,
                 emitTokensAfterGlobalFrame: emitTokensAfterGlobalFrame,
                 initialTimeIndexOverride: initialTimeIndexOverride
             )

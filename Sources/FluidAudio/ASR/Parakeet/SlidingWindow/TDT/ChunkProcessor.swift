@@ -456,7 +456,8 @@ struct ChunkProcessor {
         using manager: AsrManager,
         startTime: Date,
         progressHandler: ((Double) async -> Void)? = nil,
-        language: Language? = nil
+        language: Language? = nil,
+        decisionBias: TdtDecisionBiasFactory? = nil
     ) async throws -> ASRResult {
         let requestedConcurrency = max(1, await manager.parallelChunkConcurrency)
         let workers = await makeWorkerPool(using: manager, count: requestedConcurrency) ?? [manager]
@@ -479,7 +480,8 @@ struct ChunkProcessor {
                 modelVersion: modelVersion,
                 startTime: startTime,
                 progressHandler: progressHandler,
-                language: language
+                language: language,
+                decisionBias: decisionBias
             )
         }
 
@@ -592,6 +594,7 @@ struct ChunkProcessor {
                             decoderState: &decoderState,
                             maxModelSamples: maxModelSamples,
                             language: language,
+                            decisionBias: decisionBias,
                             emitTokensAfterFrame: emitTokensAfterFrame,
                             initialTimeIndexOverride: emitTokensAfterFrame == nil ? nil : 0
                         )
@@ -707,7 +710,8 @@ struct ChunkProcessor {
                 speechRmsThreshold: speechRmsThreshold,
                 spliceSafeTokenIds: spliceSafeTokenIds,
                 vocabulary: vocabulary,
-                language: language
+                language: language,
+                decisionBias: decisionBias
             )
         }
 
@@ -760,6 +764,7 @@ struct ChunkProcessor {
         decoderState: inout TdtDecoderState,
         maxModelSamples: Int,
         language: Language? = nil,
+        decisionBias: TdtDecisionBiasFactory? = nil,
         emitTokensAfterFrame: Int? = nil,
         initialTimeIndexOverride: Int? = nil
     ) async throws -> (tokens: [Int], timestamps: [Int], confidences: [Float], durations: [Int]) {
@@ -786,6 +791,7 @@ struct ChunkProcessor {
             isLastChunk: isLastChunk,
             globalFrameOffset: globalFrameOffset,
             language: language,
+            decisionBias: decisionBias,
             emitTokensAfterGlobalFrame: emitTokensAfterFrame,
             initialTimeIndexOverride: initialTimeIndexOverride
         )
@@ -1400,7 +1406,8 @@ struct ChunkProcessor {
         speechRmsThreshold: Float,
         spliceSafeTokenIds: Set<Int>?,
         vocabulary: [Int: String],
-        language: Language?
+        language: Language?,
+        decisionBias: TdtDecisionBiasFactory?
     ) async throws -> [TokenWindow] {
         let frameSamples = ASRConstants.samplesPerEncoderFrame
         let frameDuration = ASRConstants.secondsPerEncoderFrame
@@ -1467,7 +1474,8 @@ struct ChunkProcessor {
                             using: manager,
                             decoderState: &decoderState,
                             maxModelSamples: maxModelSamples,
-                            language: language
+                            language: language,
+                            decisionBias: decisionBias
                         )
 
                     guard windowTokens.count == windowTimestamps.count,
